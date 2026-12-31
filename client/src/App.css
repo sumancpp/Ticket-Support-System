@@ -1352,6 +1352,56 @@ a.action-card:hover {
   padding: 0 17px;
 }
 
+.google-auth-section {
+  margin-top: 18px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  color: #828598;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border, #e5e7ef);
+}
+
+.google-signin-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.google-signin-target {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.google-signin-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.google-fallback-btn {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+  border: 1px solid #d9dce6;
+  background: #ffffff;
+  color: #2b2d3c;
+  font-weight: 600;
+}
+
 .auth-switch {
   margin: 21px 0 0;
   color: #828598;

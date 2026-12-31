@@ -1,14 +1,31 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import api from "../api/axios";
+import { getApiErrorMessage } from "../api/getApiErrorMessage";
 
 function CreateTicket() {
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [priority, setPriority] = useState("medium");
+    const [error, setError] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-    const handleSubmit = (e) => {
+    const navigate = useNavigate();
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log({ title, description, priority });
+        setError("");
+        setSubmitting(true);
+
+        try {
+            const response = await api.post("/tickets", { title, description, priority });
+            const createdTicket = response.data?.data;
+            navigate(createdTicket?._id ? `/tickets/${createdTicket._id}` : "/tickets");
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Failed to create ticket. Please try again."));
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -25,6 +42,7 @@ function CreateTicket() {
 
             <div className="form-layout">
                 <form className="form-card" onSubmit={handleSubmit}>
+                    {error && <p className="form-error" role="alert">{error}</p>}
                     <div className="form-field">
                         <label htmlFor="ticket-title">What do you need help with?</label>
                         <span className="field-hint">Keep it short, like “I can’t log in”.</span>
@@ -61,7 +79,10 @@ function CreateTicket() {
                         </select>
                     </div>
                     <div className="form-actions">
-                        <button className="button button-primary" type="submit">Submit ticket <span aria-hidden="true">→</span></button>
+                        <button className="button button-primary" type="submit" disabled={submitting}>
+                            {submitting ? "Submitting..." : "Submit ticket"}
+                            {!submitting && <span aria-hidden="true">→</span>}
+                        </button>
                         <span className="form-footnote">It’s okay if you’re not sure. Just tell us what you can.</span>
                     </div>
                 </form>
@@ -74,7 +95,6 @@ function CreateTicket() {
                         <li><span>2</span><span>Tell us what you already tried.</span></li>
                         <li><span>3</span><span>Please don’t include your password.</span></li>
                     </ul>
-                    <div className="preview-disclaimer">Preview form: tickets aren’t saved until the support server is connected.</div>
                 </aside>
             </div>
         </div>

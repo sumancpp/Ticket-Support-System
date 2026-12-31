@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import { getApiErrorMessage } from "../api/getApiErrorMessage";
+import GoogleSignInButton from "../components/GoogleSignInButton";
+import { useAuth } from "../context/AuthContext";
 
 function Register() {
     const [name, setName] = useState("");
@@ -10,6 +12,7 @@ function Register() {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
+    const { loginWithGoogle } = useAuth();
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
@@ -22,6 +25,20 @@ function Register() {
             navigate("/login");
         } catch (err) {
             setError(getApiErrorMessage(err, "Registration failed. Please try again."));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleGoogleCredential = async (credential) => {
+        setError("");
+        setLoading(true);
+
+        try {
+            await loginWithGoogle(credential);
+            navigate("/tickets");
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Google sign-in failed. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -90,6 +107,7 @@ function Register() {
                         {!loading && <span aria-hidden="true">→</span>}
                     </button>
                 </form>
+                <GoogleSignInButton onCredential={handleGoogleCredential} disabled={loading} />
                 <p className="auth-switch">Already have an account? <Link to="/login">Log in</Link></p>
             </div>
         </section>

@@ -35,9 +35,13 @@ const loginSchema = z
 
 const googleSchema = z
   .object({
-    credential: z.string().trim().min(1, 'Google credential is required'),
+    idToken: z.string().trim().min(1).optional(),
+    credential: z.string().trim().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => Boolean(data.idToken || data.credential), {
+    message: 'Google credential is required',
+  });
 
 module.exports = {
   registerSchema,
