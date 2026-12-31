@@ -21,7 +21,8 @@ async function login(req, res, next) {
 
 async function google(req, res, next) {
   try {
-    const result = await authService.googleLogin(req.body.credential);
+    const idToken = req.body.idToken || req.body.credential;
+    const result = await authService.googleLogin(idToken);
     return sendSuccess(res, result, 200);
   } catch (err) {
     return next(err);

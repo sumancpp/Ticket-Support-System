@@ -34,13 +34,20 @@ export function AuthProvider({ children }) {
         setUser(userData);
     };
 
+    const loginWithGoogle = async (idToken) => {
+        const response = await api.post("/auth/google", { idToken });
+        const { token, user: userData } = response.data.data;
+        login(token, userData);
+        return userData;
+    };
+
     const logout = () => {
         sessionStorage.removeItem("token");
         setUser(null);
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, logout }}>
+        <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, logout }}>
             {children}
         </AuthContext.Provider>
     );

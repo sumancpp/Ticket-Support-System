@@ -1,86 +1,225 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import api from "../api/axios";
+import { getApiErrorMessage } from "../api/getApiErrorMessage";
 import { useAuth } from "../context/AuthContext";
 
-const ticket = {
-    title: "Unable to log in to my account",
-    description: "I am unable to log in even after entering the correct password.",
-    priority: "High",
-    date: "Dec 31, 2026",
-};
+function formatDate(isoString) {
+    if (!isoString) return "";
+    return new Date(isoString).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
+}
+
+function formatPriorityLabel(priority) {
+    if (!priority) return "";
+    return priority.charAt(0).toUpperCase() + priority.slice(1);
+}
 
 function TicketDetails() {
-    const { id = "1" } = useParams();
+    const { id } = useParams();
     const { user } = useAuth();
-    const [message, setMessage] = useState("");
-    const [status, setStatus] = useState("open");
-    const [assignee, setAssignee] = useState("");
-    const [replies, setReplies] = useState([
-        { id: 1, author: "You", message: "I have been having trouble logging in since this morning.", date: "Dec 31, 2026" },
-        { id: 2, author: "Support team", message: "Thanks for letting us know. We’re looking into it and will get back to you soon.", date: "Dec 31, 2026" },
-    ]);
 
-    const agents = [
-        { id: 1, name: "Rahul" },
-        { id: 2, name: "Amit" },
-        { id: 3, name: "Suman" },
-    ];
+    const [ticket, setTicket] = useState(null);
+    const [replies, setReplies] = useState([]);
+    const [agents, setAgents] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [message, setMessage] = useState("");
+    const [replying, setReplying] = useState(false);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [assigning, setAssigning] = useState(false);
 
     const canChangeStatus = user?.role === "agent" || user?.role === "admin";
+    const isAdmin = user?.role === "admin";
 
-    const handleReply = (e) => {
+    useEffect(() => {
+        let isMounted = true;
+
+        async function loadTicketData() {
+            setLoading(true);
+            setError("");
+            setActionError("");
+
+            try {
+                const requests = [
+                    api.get(`/tickets/${id}`),
+                    api.get(`/tickets/${id}/replies`),
+                ];
+
+                if (isAdmin) {
+                    requests.push(api.get("/users?role=agent"));
+                }
+
+                const [ticketRes, repliesRes, agentsRes] = await Promise.all(requests);
+
+                if (isMounted) {
+                    setTicket(ticketRes.data?.data || null);
+                    setReplies(repliesRes.data?.data || []);
+                    if (agentsRes) {
+                        setAgents(agentsRes.data?.data || []);
+                    }
+                }
+            } catch (err) {
+                if (isMounted) {
+                    setError(getApiErrorMessage(err, "Failed to load ticket details."));
+                }
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        loadTicketData();
+        return () => {
+            isMounted = false;
+        };
+    }, [id, isAdmin]);
+
+    const handleReply = async (e) => {
         e.preventDefault();
-        setReplies((currentReplies) => [
-            ...currentReplies,
-            { id: Date.now(), author: user?.name || "You", message, date: "Just now" },
-        ]);
-        setMessage("");
+        setActionError("");
+        setReplying(true);
+
+        try {
+            const response = await api.post(`/tickets/${id}/replies`, { message });
+            const createdReply = response.data?.data;
+            if (createdReply) {
+                setReplies((currentReplies) => [...currentReplies, createdReply]);
+            }
+            setMessage("");
+        } catch (err) {
+            setActionError(getApiErrorMessage(err, "Failed to send reply."));
+        } finally {
+            setReplying(false);
+        }
     };
+
+    const handleStatusChange = async (e) => {
+        const nextStatus = e.target.value;
+        setActionError("");
+        setUpdatingStatus(true);
+
+        try {
+            const response = await api.patch(`/tickets/${id}/status`, { status: nextStatus });
+            if (response.data?.data) {
+                setTicket(response.data.data);
+            }
+        } catch (err) {
+            setActionError(getApiErrorMessage(err, "Failed to update ticket status."));
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
+    const handleAssigneeChange = async (e) => {
+        const agentId = e.target.value;
+        if (!agentId) return;
+
+        setActionError("");
+        setAssigning(true);
+
+        try {
+            const response = await api.patch(`/tickets/${id}/assign`, { agentId });
+            if (response.data?.data) {
+                setTicket(response.data.data);
+            }
+        } catch (err) {
+            setActionError(getApiErrorMessage(err, "Failed to assign agent."));
+        } finally {
+            setAssigning(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="content-page">
+                <Link to="/tickets" className="back-link"><span aria-hidden="true">←</span> Back to my tickets</Link>
+                <p style={{ marginTop: "1.5rem" }}>Loading ticket...</p>
+            </div>
+        );
+    }
+
+    if (error || !ticket) {
+        return (
+            <div className="content-page">
+                <Link to="/tickets" className="back-link"><span aria-hidden="true">←</span> Back to my tickets</Link>
+                <p className="form-error" role="alert" style={{ marginTop: "1.5rem" }}>
+                    {error || "Ticket not found."}
+                </p>
+            </div>
+        );
+    }
+
+    const shortId = String(ticket._id).slice(-6).toUpperCase();
+    const customerName = ticket.customer?.name || "Customer";
 
     return (
         <div className="content-page">
             <Link to="/tickets" className="back-link"><span aria-hidden="true">←</span> Back to my tickets</Link>
             <div className="ticket-detail-heading">
                 <div>
-                    <span className="eyebrow">TICKET #HD-{String(id).padStart(4, "0")} · SAMPLE</span>
+                    <span className="eyebrow">TICKET #HD-{shortId}</span>
                     <h1>{ticket.title}</h1>
-                    <p className="page-subtitle">Created {ticket.date} <span className="detail-separator">·</span> Account access</p>
+                    <p className="page-subtitle">
+                        Created {formatDate(ticket.createdAt)}
+                        {ticket.assignee?.name ? (
+                            <> <span className="detail-separator">·</span> Assigned to {ticket.assignee.name}</>
+                        ) : null}
+                    </p>
                 </div>
-                <span className={`status-pill status-${status.replace("_", "-")}`}><span />{status.replace("_", " ")}</span>
+                <span className={`status-pill status-${ticket.status.replace("_", "-")}`}>
+                    <span />{ticket.status.replace("_", " ")}
+                </span>
             </div>
 
-            <div className="preview-note">
-                <span className="note-icon" aria-hidden="true">i</span>
-                <span>This is a sample conversation. Changes here are only kept in this browser session.</span>
-            </div>
+            {actionError && <p className="form-error" role="alert">{actionError}</p>}
 
             <div className="ticket-detail-grid">
                 <section className="conversation-card">
                     <div className="conversation-heading">
                         <div><h2>Conversation</h2><p>Updates about your request appear here.</p></div>
-                        <span className="conversation-count">{replies.length} messages</span>
+                        <span className="conversation-count">
+                            {replies.length} {replies.length === 1 ? "message" : "messages"}
+                        </span>
                     </div>
                     <div className="ticket-description">
-                        <span className="message-avatar avatar-you">Y</span>
+                        <span className="message-avatar avatar-you">
+                            {customerName.charAt(0).toUpperCase()}
+                        </span>
                         <div className="message-content">
-                            <div className="message-meta"><strong>Ticket details</strong><span>{ticket.date}</span></div>
+                            <div className="message-meta">
+                                <strong>{customerName}</strong>
+                                <span>{formatDate(ticket.createdAt)}</span>
+                            </div>
                             <p>{ticket.description}</p>
                         </div>
                     </div>
                     <div className="reply-list">
-                        {replies.map((reply, index) => (
-                            <article className={`reply-item ${index % 2 ? "reply-support" : ""}`} key={reply.id}>
-                                <span className={`message-avatar ${index % 2 ? "avatar-support" : "avatar-you"}`}>
-                                    {reply.author.charAt(0).toUpperCase()}
-                                </span>
-                                <div className="message-content">
-                                    <div className="message-meta"><strong>{reply.author}</strong><span>{reply.date}</span></div>
-                                    <p>{reply.message}</p>
-                                </div>
-                            </article>
-                        ))}
+                        {replies.map((reply) => {
+                            const authorName = reply.author?.name || "User";
+                            const isSupport = reply.author?.role === "agent" || reply.author?.role === "admin";
+                            return (
+                                <article className={`reply-item ${isSupport ? "reply-support" : ""}`} key={reply._id}>
+                                    <span className={`message-avatar ${isSupport ? "avatar-support" : "avatar-you"}`}>
+                                        {authorName.charAt(0).toUpperCase()}
+                                    </span>
+                                    <div className="message-content">
+                                        <div className="message-meta">
+                                            <strong>{authorName}</strong>
+                                            <span>{formatDate(reply.createdAt)}</span>
+                                        </div>
+                                        <p>{reply.message}</p>
+                                    </div>
+                                </article>
+                            );
+                        })}
                     </div>
-                    {status !== "closed" && (
+                    {ticket.status !== "closed" && (
                         <form className="reply-form" onSubmit={handleReply}>
                             <label htmlFor="ticket-reply">Add a reply</label>
                             <textarea
@@ -94,7 +233,10 @@ function TicketDetails() {
                             />
                             <div className="reply-form-actions">
                                 <span>Be kind and don’t share your password.</span>
-                                <button className="button button-primary" type="submit">Send reply <span aria-hidden="true">→</span></button>
+                                <button className="button button-primary" type="submit" disabled={replying}>
+                                    {replying ? "Sending..." : "Send reply"}
+                                    {!replying && <span aria-hidden="true">→</span>}
+                                </button>
                             </div>
                         </form>
                     )}
@@ -102,13 +244,23 @@ function TicketDetails() {
 
                 <aside className="ticket-info-card">
                     <h2>Ticket details</h2>
-                    <div className="info-row"><span>Ticket number</span><strong>#HD-{String(id).padStart(4, "0")}</strong></div>
-                    <div className="info-row"><span>Priority</span><strong className="priority-label priority-high">{ticket.priority}</strong></div>
-                    <div className="info-row"><span>Created</span><strong>{ticket.date}</strong></div>
+                    <div className="info-row"><span>Ticket number</span><strong>#HD-{shortId}</strong></div>
+                    <div className="info-row">
+                        <span>Priority</span>
+                        <strong className={`priority-label priority-${ticket.priority}`}>
+                            {formatPriorityLabel(ticket.priority)}
+                        </strong>
+                    </div>
+                    <div className="info-row"><span>Created</span><strong>{formatDate(ticket.createdAt)}</strong></div>
                     {canChangeStatus && (
                         <div className="info-control">
                             <label htmlFor="ticket-status">Change status</label>
-                            <select id="ticket-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                            <select
+                                id="ticket-status"
+                                value={ticket.status}
+                                onChange={handleStatusChange}
+                                disabled={updatingStatus || ticket.status === "closed"}
+                            >
                                 <option value="open">Open</option>
                                 <option value="in_progress">In progress</option>
                                 <option value="resolved">Resolved</option>
@@ -116,12 +268,19 @@ function TicketDetails() {
                             </select>
                         </div>
                     )}
-                    {user?.role === "admin" && (
+                    {isAdmin && (
                         <div className="info-control">
                             <label htmlFor="ticket-assignee">Assign to</label>
-                            <select id="ticket-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+                            <select
+                                id="ticket-assignee"
+                                value={ticket.assignee?._id || ""}
+                                onChange={handleAssigneeChange}
+                                disabled={assigning}
+                            >
                                 <option value="">Choose a support teammate</option>
-                                {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+                                {agents.map((agent) => (
+                                    <option key={agent._id} value={agent._id}>{agent.name}</option>
+                                ))}
                             </select>
                         </div>
                     )}
